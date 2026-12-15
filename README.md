@@ -125,7 +125,7 @@ This displays only the nearest upcoming event as a large featured image. The fea
 - Places the configurable headline at the right side of the image.
 - Displays the event title as the second line.
 - Keeps the image at full opacity.
-- Displays the headline and title in black on a rectangular white background.
+- Displays the headline, title, and links in black with tight white highlights behind the text instead of one large background panel.
 - Shows the event post link and an `alle events` link to the Kulturpage together.
 - Does not flip on mouseover or click.
 - Omits dates, times, and descriptions from the featured view.
