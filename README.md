@@ -124,8 +124,9 @@ This displays only the nearest upcoming event as a large featured image. The fea
 - Uses an approximately 360 × 700 px portrait feature area on mobile.
 - Places the configurable headline at the right side of the image.
 - Displays the event title as the second line.
-- Displays `mehr` as the third line.
-- Uses white text with a subtle drop shadow.
+- Keeps the image at full opacity.
+- Displays the headline and title in black on a rectangular white background.
+- Shows the event post link and an `alle events` link to the Kulturpage together.
 - Does not flip on mouseover or click.
 - Omits dates, times, and descriptions from the featured view.
 
