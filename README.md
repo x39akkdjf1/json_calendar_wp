@@ -8,6 +8,7 @@ A lightweight WordPress plugin that fetches calendar events from a JSON endpoint
 - Supports flat arrays, `entries` arrays, `events` arrays, and reference-keyed event objects.
 - Displays upcoming events in a responsive three-column image-card grid linked to synced event posts.
 - Provides a single featured view for the next upcoming event.
+- Supports per-event image positions from an optional companion JSON endpoint without changing the event feed.
 - Provides an archive view containing past events as linked image cards.
 - Syncs events into a dedicated `json_calendar_event` custom post type.
 - Stores event data in real post meta for Elementor Dynamic Tags and ACF.
@@ -77,6 +78,18 @@ The **Next-event headline** setting controls the first line in the featured next
 ```text
 Next up
 ```
+
+### Image positions JSON URL
+
+The optional **Image positions JSON URL** setting points to a companion file, such as `https://example.com/kalender/199-image-positions.json`. It must be a JSON object keyed by the event `reference`, with `x` and `y` values from 0 to 100:
+
+```json
+{
+  "WID000": { "x": 58, "y": 32 }
+}
+```
+
+The values are used as CSS `object-position` percentages for the cropped `[json_calendar next="true"]` image. References missing from this file remain centered. The event JSON is not modified; leave the setting blank to disable custom positions.
 
 ### Manual sync
 
@@ -199,7 +212,7 @@ The synced event date/time metadata and description are also mirrored into `post
 
 ## Caching
 
-Remote JSON responses are cached with a WordPress transient for 15 minutes. This reduces repeated requests to the external endpoint while keeping the calendar reasonably current.
+Remote event and image-position JSON responses are cached with WordPress transients for 15 minutes. This reduces repeated requests to the external endpoints while keeping the calendar reasonably current.
 
 The cache is separated by endpoint URL and cache version.
 
