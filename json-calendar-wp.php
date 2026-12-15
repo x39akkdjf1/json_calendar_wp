@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 final class JSON_Calendar_WP {
 	const OPTION_ENDPOINT = 'json_calendar_wp_endpoint';
+	const OPTION_IMAGE_POSITIONS_ENDPOINT = 'json_calendar_wp_image_positions_endpoint';
 	const OPTION_NEXT_HEADING = 'json_calendar_wp_next_heading';
 	const OPTION_LAST_SYNC = 'json_calendar_wp_last_sync';
 	const OPTION_LAST_SYNC_COUNT = 'json_calendar_wp_last_sync_count';
@@ -70,6 +71,7 @@ final class JSON_Calendar_WP {
 
 	public function register_settings() {
 		register_setting( 'json_calendar_wp_settings', self::OPTION_ENDPOINT, array( 'type' => 'string', 'sanitize_callback' => 'esc_url_raw', 'default' => '' ) );
+		register_setting( 'json_calendar_wp_settings', self::OPTION_IMAGE_POSITIONS_ENDPOINT, array( 'type' => 'string', 'sanitize_callback' => 'esc_url_raw', 'default' => '' ) );
 		register_setting( 'json_calendar_wp_settings', self::OPTION_NEXT_HEADING, array( 'type' => 'string', 'sanitize_callback' => 'sanitize_text_field', 'default' => __( 'Next up', 'json-calendar-wp' ) ) );
 	}
 
@@ -180,11 +182,12 @@ final class JSON_Calendar_WP {
 		$last_error = (string) get_option( self::OPTION_LAST_SYNC_ERROR, '' );
 		?>
 		<div class="wrap"><h1><?php echo esc_html__( 'JSON Calendar', 'json-calendar-wp' ); ?></h1>
-		<p><?php echo esc_html__( 'Configure the JSON endpoint and the headline used by the next-event view.', 'json-calendar-wp' ); ?></p>
+		<p><?php echo esc_html__( 'Configure the event JSON endpoint, optional image-position JSON endpoint, and the headline used by the next-event view.', 'json-calendar-wp' ); ?></p>
 		<?php $this->render_sync_notice(); ?>
 		<form method="post" action="options.php"><?php settings_fields( 'json_calendar_wp_settings' ); ?>
 		<table class="form-table" role="presentation">
 		<tr><th scope="row"><label for="json_calendar_wp_endpoint"><?php echo esc_html__( 'JSON endpoint URL', 'json-calendar-wp' ); ?></label></th><td><input type="url" class="regular-text" id="json_calendar_wp_endpoint" name="<?php echo esc_attr( self::OPTION_ENDPOINT ); ?>" value="<?php echo esc_attr( get_option( self::OPTION_ENDPOINT, '' ) ); ?>" required /></td></tr>
+		<tr><th scope="row"><label for="json_calendar_wp_image_positions_endpoint"><?php echo esc_html__( 'Image positions JSON URL', 'json-calendar-wp' ); ?></label></th><td><input type="url" class="regular-text" id="json_calendar_wp_image_positions_endpoint" name="<?php echo esc_attr( self::OPTION_IMAGE_POSITIONS_ENDPOINT ); ?>" value="<?php echo esc_attr( get_option( self::OPTION_IMAGE_POSITIONS_ENDPOINT, '' ) ); ?>" /><p class="description"><?php echo esc_html__( 'Optional companion JSON file. Leave blank to keep featured images centered.', 'json-calendar-wp' ); ?></p></td></tr>
 		<tr><th scope="row"><label for="json_calendar_wp_next_heading"><?php echo esc_html__( 'Next-event headline', 'json-calendar-wp' ); ?></label></th><td><input type="text" class="regular-text" id="json_calendar_wp_next_heading" name="<?php echo esc_attr( self::OPTION_NEXT_HEADING ); ?>" value="<?php echo esc_attr( get_option( self::OPTION_NEXT_HEADING, __( 'Next up', 'json-calendar-wp' ) ) ); ?>" /></td></tr>
 		</table><?php submit_button(); ?></form>
 		<h2><?php echo esc_html__( 'Synchronization', 'json-calendar-wp' ); ?></h2>
@@ -246,9 +249,23 @@ final class JSON_Calendar_WP {
 		$limit = absint( $atts['limit'] );
 		if ( $limit && ! $is_next ) $entries = array_slice( $entries, 0, $limit );
 		$event_urls = $this->get_event_urls( $entries, $atts['url'] );
+		$image_positions = array();
+		$image_positions_error = '';
+		$image_positions_url = $is_next ? get_option( self::OPTION_IMAGE_POSITIONS_ENDPOINT, '' ) : '';
+		if ( $image_positions_url ) {
+			$positions = $this->fetch_image_positions( $image_positions_url );
+			if ( is_wp_error( $positions ) ) {
+				$image_positions_error = $positions->get_error_message();
+			} else {
+				$image_positions = $positions;
+			}
+		}
 
 		$id = esc_attr( wp_unique_id( 'json-calendar-' ) );
 		$output = $this->get_shortcode_styles( $id ) . '<div id="' . $id . '" class="json-calendar' . ( $is_next ? ' json-calendar-next' : ( $is_archive ? ' json-calendar-archive' : '' ) ) . '"><ul class="json-calendar-list">';
+		if ( $image_positions_error && current_user_can( 'manage_options' ) ) {
+			$output = '<p class="json-calendar-error">' . esc_html( $image_positions_error ) . '</p>' . $output;
+		}
 
 		foreach ( $entries as $entry ) {
 			$title = $this->value( $entry, array( 'title', 'name', 'summary' ), __( 'Untitled event', 'json-calendar-wp' ) );
@@ -257,7 +274,8 @@ final class JSON_Calendar_WP {
 			$event_url = isset( $event_urls[ $event_reference ] ) ? $event_urls[ $event_reference ] : '';
 			$output .= '<li class="json-calendar-entry"><div class="json-calendar-card">';
 			if ( $is_next ) {
-				if ( $image ) $output .= '<img class="json-calendar-image" src="' . esc_url( $image ) . '" alt="' . esc_attr( $title ) . '" loading="lazy" />';
+				$position_style = $this->get_image_position_style( $image_positions, $event_reference );
+				if ( $image ) $output .= '<img class="json-calendar-image" src="' . esc_url( $image ) . '" alt="' . esc_attr( $title ) . '" loading="lazy"' . ( $position_style ? ' style="' . esc_attr( $position_style ) . '"' : '' ) . ' />';
 				$output .= '<div class="json-calendar-details"><div class="wp-block-cover__inner-container"><span class="json-calendar-next-heading">' . esc_html( get_option( self::OPTION_NEXT_HEADING, __( 'Next up', 'json-calendar-wp' ) ) ) . '</span><h1 class="json-calendar-title">' . esc_html( $title ) . '</h1>' . ( $event_url ? '<a class="json-calendar-more" href="' . esc_url( $event_url ) . '">' . esc_html__( 'Mehr', 'json-calendar-wp' ) . '</a>' : '<span class="json-calendar-more">' . esc_html__( 'Mehr', 'json-calendar-wp' ) . '</span>' ) . '</div></div>';
 			} else {
 				if ( $image && $event_url ) {
@@ -633,6 +651,42 @@ final class JSON_Calendar_WP {
 		return $data;
 	}
 
+	private function fetch_image_positions( $url ) {
+		$url = esc_url_raw( $url );
+		if ( ! $url || ! wp_http_validate_url( $url ) ) return new WP_Error( 'invalid_image_positions_endpoint', __( 'Configure a valid image positions JSON URL under Settings → JSON Calendar.', 'json-calendar-wp' ) );
+		$key = 'json_calendar_image_positions_1_' . md5( $url );
+		$cached = get_transient( $key );
+		if ( false !== $cached ) return $cached;
+
+		$response = wp_safe_remote_get( $url, array( 'timeout' => 10, 'headers' => array( 'Accept' => 'application/json' ), 'user-agent' => 'JSON Calendar WordPress Plugin/2.0.0' ) );
+		if ( is_wp_error( $response ) ) return new WP_Error( 'image_positions_unavailable', __( 'Image positions are temporarily unavailable.', 'json-calendar-wp' ) );
+		$response_code = (int) wp_remote_retrieve_response_code( $response );
+		if ( $response_code < 200 || $response_code >= 300 ) return new WP_Error( 'image_positions_unavailable', __( 'Image positions are temporarily unavailable.', 'json-calendar-wp' ) );
+
+		$data = json_decode( wp_remote_retrieve_body( $response ) );
+		if ( JSON_ERROR_NONE !== json_last_error() || ! is_object( $data ) ) return new WP_Error( 'invalid_image_positions_json', __( 'The image positions endpoint must return a JSON object keyed by event reference.', 'json-calendar-wp' ) );
+
+		$positions = array();
+		foreach ( $data as $reference => $position ) {
+			$key_reference = sanitize_title( $reference );
+			if ( ! $key_reference || ! is_object( $position ) || ! isset( $position->x, $position->y ) || ! is_numeric( $position->x ) || ! is_numeric( $position->y ) ) {
+				return new WP_Error( 'invalid_image_positions_json', __( 'The image positions JSON contains an invalid entry.', 'json-calendar-wp' ) );
+			}
+			$x = (float) $position->x;
+			$y = (float) $position->y;
+			if ( ! is_finite( $x ) || ! is_finite( $y ) ) {
+				return new WP_Error( 'invalid_image_positions_json', __( 'The image positions JSON contains an invalid entry.', 'json-calendar-wp' ) );
+			}
+			$positions[ $key_reference ] = array(
+				'x' => (int) round( max( 0, min( 100, $x ) ) ),
+				'y' => (int) round( max( 0, min( 100, $y ) ) ),
+			);
+		}
+
+		set_transient( $key, $positions, 15 * MINUTE_IN_SECONDS );
+		return $positions;
+	}
+
 	private function get_entries( $data ) {
 		if ( ! is_array( $data ) ) return array();
 		if ( isset( $data['entries'] ) && is_array( $data['entries'] ) ) return $this->get_entries( $data['entries'] );
@@ -677,6 +731,7 @@ final class JSON_Calendar_WP {
 	private function filter_past( $entries ) { $today = $this->today(); $result = array_filter( $entries, function( $entry ) use ( $today ) { $end = $this->timestamp( $entry, array( 'date_end', 'end_date', 'end' ) ); $start = $this->timestamp( $entry, array( 'date', 'start_date', 'start', 'datetime' ) ); return false !== $end ? $end < $today : ( false !== $start && $start < $today ); } ); return $this->sort_entries( $result, true ); }
 	private function sort_entries( $entries, $reverse = false ) { usort( $entries, function( $a, $b ) use ( $reverse ) { $x = $this->timestamp( $a, array( 'date', 'start_date', 'start', 'datetime', 'date_end', 'end_date', 'end' ) ); $y = $this->timestamp( $b, array( 'date', 'start_date', 'start', 'datetime', 'date_end', 'end_date', 'end' ) ); $r = ( false === $x || false === $y ) ? 0 : ( $x <=> $y ); return $reverse ? -$r : $r; } ); return array_values( $entries ); }
 	private function first_image( $entry ) { $image = isset( $entry['image'] ) ? $entry['image'] : ''; if ( is_array( $image ) ) $image = reset( $image ); if ( ! is_scalar( $image ) ) return ''; $image = trim( (string) $image ); if ( $image && ! preg_match( '#^https?://#i', $image ) ) $image = 'https://' . $image; return $image && wp_http_validate_url( $image ) ? $image : ''; }
+	private function get_image_position_style( $positions, $reference ) { $reference = sanitize_title( $reference ); if ( ! isset( $positions[ $reference ]['x'], $positions[ $reference ]['y'] ) ) return ''; return 'object-position:' . absint( $positions[ $reference ]['x'] ) . '% ' . absint( $positions[ $reference ]['y'] ) . '%;'; }
 	private function value( $entry, $keys, $default = '' ) { foreach ( $keys as $key ) if ( isset( $entry[ $key ] ) && is_scalar( $entry[ $key ] ) && '' !== (string) $entry[ $key ] ) return (string) $entry[ $key ]; return $default; }
 	private function format_date_only( $date ) { $timestamp = strtotime( $date ); return $timestamp ? wp_date( get_option( 'date_format' ), $timestamp ) : $date; }
 
